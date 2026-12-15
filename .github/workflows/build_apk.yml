@@ -17,6 +17,7 @@ jobs:
       - run: |
           python3 -c '
           import pathlib, re
+
           for name in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               p = pathlib.Path(name)
               if p.exists():
@@ -32,6 +33,23 @@ jobs:
                   for line in txt.splitlines():
                       if "Sdk" in line or "sdk" in line:
                           print(line)
+
+          root_kts = pathlib.Path("android/build.gradle.kts")
+          if root_kts.exists():
+              rtxt = root_kts.read_text()
+              hook = """
+subprojects {
+    afterEvaluate {
+        extensions.findByName("android")?.let { ext ->
+            val setCompile = ext.javaClass.methods.firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 }
+            setCompile?.invoke(ext, 36)
+        }
+    }
+}
+"""
+              if "setCompileSdk" not in rtxt:
+                  root_kts.write_text(rtxt + "\n" + hook)
+                  print("Appended subprojects setCompileSdk(36) to android/build.gradle.kts")
           '
       - run: flutter pub get
       - run: |
