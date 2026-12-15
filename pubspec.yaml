@@ -1,0 +1,16 @@
+name: wifi_voucher_app
+description: Offline-first WiFi Voucher Manager for Android
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sqflite: ^2.4.7
+  path: ^1.9.0
+  path_provider: ^2.1.5
+  file_picker: ^10.3.11
+  share_plus: ^13.2.0
