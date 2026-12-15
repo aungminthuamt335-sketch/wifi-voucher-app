@@ -21,14 +21,29 @@ jobs:
           for name in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               p = pathlib.Path(name)
               if p.exists():
-                  txt = p.read_text(encoding="utf-8")
-                  txt = re.sub(r"\b(compileSdk(?:Version)?)\s*=\s*[^\s\r\n]+", r"\1 = 36", txt)
-                  txt = re.sub(r"\b(compileSdk(?:Version)?)\s*\(\s*[^)\r\n]+\s*\)", r"\1(36)", txt)
-                  txt = re.sub(r"\b(compileSdk(?:Version)?)\s+[^\s=\(\r\n]+", r"\1 36", txt)
-                  txt = re.sub(r"\b(targetSdk(?:Version)?)\s*=\s*[^\s\r\n]+", r"\1 = 36", txt)
-                  txt = re.sub(r"\b(targetSdk(?:Version)?)\s*\(\s*[^)\r\n]+\s*\)", r"\1(36)", txt)
-                  txt = re.sub(r"\b(targetSdk(?:Version)?)\s+[^\s=\(\r\n]+", r"\1 36", txt)
-                  p.write_text(txt, encoding="utf-8")
+                  lines = p.read_text(encoding="utf-8").splitlines()
+                  out = []
+                  for line in lines:
+                      if "compileSdk" in line:
+                          if "=" in line:
+                              line = re.sub(r"=.*$", "= 36", line)
+                          elif "(" in line:
+                              line = re.sub(r"\(.*\)", "(36)", line)
+                          else:
+                              line = re.sub(r"(compileSdk(?:Version)?)\s+.*$", r"\1 36", line)
+                      elif "targetSdk" in line:
+                          if "=" in line:
+                              line = re.sub(r"=.*$", "= 36", line)
+                          elif "(" in line:
+                              line = re.sub(r"\(.*\)", "(36)", line)
+                          else:
+                              line = re.sub(r"(targetSdk(?:Version)?)\s+.*$", r"\1 36", line)
+                      out.append(line)
+                  p.write_text("\n".join(out) + "\n", encoding="utf-8")
+                  print("=== " + name + " ===")
+                  for l in out:
+                      if "Sdk" in l or "sdk" in l:
+                          print(l)
           EOF
       - run: flutter pub get
       - run: |
