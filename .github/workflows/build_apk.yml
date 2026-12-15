@@ -38,8 +38,8 @@ jobs:
           if root_kts.exists():
               rtxt = root_kts.read_text(encoding="utf-8")
               hook = (
-                  '\nsubprojects {\n'
-                  '    afterEvaluate {\n'
+                  '\ngradle.projectsEvaluated {\n'
+                  '    subprojects {\n'
                   '        extensions.findByName("android")?.let { ext ->\n'
                   '            val m = ext.javaClass.methods.firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 }\n'
                   '            m?.invoke(ext, 36)\n'
@@ -47,9 +47,9 @@ jobs:
                   '    }\n'
                   '}\n'
               )
-              if "setCompileSdk" not in rtxt:
+              if "projectsEvaluated" not in rtxt:
                   root_kts.write_text(rtxt + hook, encoding="utf-8")
-                  print("Appended subprojects setCompileSdk(36) to android/build.gradle.kts")
+                  print("Appended projectsEvaluated setCompileSdk(36) to android/build.gradle.kts")
           EOF
       - run: flutter pub get
       - run: |
