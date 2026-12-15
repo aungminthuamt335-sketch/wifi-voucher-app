@@ -14,6 +14,16 @@ jobs:
         with:
           channel: "stable"
       - run: flutter create --platforms=android .
+      - run: |
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' android/app/build.gradle.kts
+            sed -i 's/compileSdkVersion = flutter.compileSdkVersion/compileSdkVersion = 36/g' android/app/build.gradle.kts
+            sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 36/g' android/app/build.gradle.kts
+          fi
+          if [ -f android/app/build.gradle ]; then
+            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/g' android/app/build.gradle
+            sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 36/g' android/app/build.gradle
+          fi
       - run: flutter pub get
       - run: |
           for i in 1 2 3; do
@@ -28,3 +38,4 @@ jobs:
         with:
           name: wifi-voucher-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
