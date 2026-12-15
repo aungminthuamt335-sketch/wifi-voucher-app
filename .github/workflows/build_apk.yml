@@ -15,6 +15,28 @@ jobs:
           channel: "stable"
       - run: flutter create --platforms=android .
       - run: flutter pub get
+      - run: |
+          mkdir -p ~/.gradle
+          cat << 'EOF' > ~/.gradle/init.gradle
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url 'https://maven.aliyun.com/repository/google' }
+                      maven { url 'https://maven.aliyun.com/repository/central' }
+                      maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+                      google()
+                      mavenCentral()
+                      gradlePluginPortal()
+                  }
+              }
+              repositories {
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
