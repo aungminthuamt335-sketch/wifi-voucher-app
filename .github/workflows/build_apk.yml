@@ -16,30 +16,15 @@ jobs:
       - run: flutter create --platforms=android .
       - run: flutter pub get
       - run: |
-          mkdir -p ~/.gradle
-          cat << 'EOF' > ~/.gradle/init.gradle
-          allprojects {
-              buildscript {
-                  repositories {
-                      maven { url 'https://maven.aliyun.com/repository/google' }
-                      maven { url 'https://maven.aliyun.com/repository/central' }
-                      maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-                      google()
-                      mavenCentral()
-                      gradlePluginPortal()
-                  }
-              }
-              repositories {
-                  maven { url 'https://maven.aliyun.com/repository/google' }
-                  maven { url 'https://maven.aliyun.com/repository/central' }
-                  google()
-                  mavenCentral()
-              }
-          }
-          EOF
-      - run: flutter build apk --release
+          for i in 1 2 3; do
+            echo "Build attempt $i..."
+            if flutter build apk --release; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: wifi-voucher-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          
