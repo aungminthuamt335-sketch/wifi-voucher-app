@@ -15,15 +15,17 @@ jobs:
           channel: "stable"
       - run: flutter create --platforms=android .
       - run: |
-          if [ -f android/app/build.gradle.kts ]; then
-            sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/g' android/app/build.gradle.kts
-            sed -i 's/compileSdkVersion = flutter.compileSdkVersion/compileSdkVersion = 36/g' android/app/build.gradle.kts
-            sed -i 's/targetSdk = flutter.targetSdkVersion/targetSdk = 36/g' android/app/build.gradle.kts
-          fi
-          if [ -f android/app/build.gradle ]; then
-            sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/g' android/app/build.gradle
-            sed -i 's/targetSdkVersion flutter.targetSdkVersion/targetSdkVersion 36/g' android/app/build.gradle
-          fi
+          python3 -c '
+          import pathlib, re
+          for name in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
+              p = pathlib.Path(name)
+              if p.exists():
+                  txt = p.read_text()
+                  txt = re.sub(r"(compileSdk(?:Version)?\s*(?:=|\s))\s*[^\s\n]+", r"\g<1>36", txt)
+                  txt = re.sub(r"(targetSdk(?:Version)?\s*(?:=|\s))\s*[^\s\n]+", r"\g<1>36", txt)
+                  p.write_text(txt)
+                  print("Updated", name)
+          '
       - run: flutter pub get
       - run: |
           for i in 1 2 3; do
@@ -38,4 +40,3 @@ jobs:
         with:
           name: wifi-voucher-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-
