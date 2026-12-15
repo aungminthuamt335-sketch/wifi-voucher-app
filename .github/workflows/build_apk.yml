@@ -21,10 +21,17 @@ jobs:
               p = pathlib.Path(name)
               if p.exists():
                   txt = p.read_text()
-                  txt = re.sub(r"(compileSdk(?:Version)?\s*(?:=|\s))\s*[^\s\n]+", r"\g<1>36", txt)
-                  txt = re.sub(r"(targetSdk(?:Version)?\s*(?:=|\s))\s*[^\s\n]+", r"\g<1>36", txt)
+                  txt = re.sub(r"\b(compileSdk(?:Version)?)\s*=\s*[^\s\r\n]+", r"\1 = 36", txt)
+                  txt = re.sub(r"\b(compileSdk(?:Version)?)\s*\(\s*[^)\r\n]+\s*\)", r"\1(36)", txt)
+                  txt = re.sub(r"\b(compileSdk(?:Version)?)\s+[^\s=\(\r\n]+", r"\1 36", txt)
+                  txt = re.sub(r"\b(targetSdk(?:Version)?)\s*=\s*[^\s\r\n]+", r"\1 = 36", txt)
+                  txt = re.sub(r"\b(targetSdk(?:Version)?)\s*\(\s*[^)\r\n]+\s*\)", r"\1(36)", txt)
+                  txt = re.sub(r"\b(targetSdk(?:Version)?)\s+[^\s=\(\r\n]+", r"\1 36", txt)
                   p.write_text(txt)
-                  print("Updated", name)
+                  print("=== " + name + " ===")
+                  for line in txt.splitlines():
+                      if "Sdk" in line or "sdk" in line:
+                          print(line)
           '
       - run: flutter pub get
       - run: |
