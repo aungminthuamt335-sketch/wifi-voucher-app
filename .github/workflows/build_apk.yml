@@ -15,20 +15,20 @@ jobs:
           channel: "stable"
       - run: flutter create --platforms=android .
       - run: |
-          python3 -c '
+          python3 - << 'EOF'
           import pathlib, re
 
           for name in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               p = pathlib.Path(name)
               if p.exists():
-                  txt = p.read_text()
+                  txt = p.read_text(encoding="utf-8")
                   txt = re.sub(r"\b(compileSdk(?:Version)?)\s*=\s*[^\s\r\n]+", r"\1 = 36", txt)
                   txt = re.sub(r"\b(compileSdk(?:Version)?)\s*\(\s*[^)\r\n]+\s*\)", r"\1(36)", txt)
                   txt = re.sub(r"\b(compileSdk(?:Version)?)\s+[^\s=\(\r\n]+", r"\1 36", txt)
                   txt = re.sub(r"\b(targetSdk(?:Version)?)\s*=\s*[^\s\r\n]+", r"\1 = 36", txt)
                   txt = re.sub(r"\b(targetSdk(?:Version)?)\s*\(\s*[^)\r\n]+\s*\)", r"\1(36)", txt)
                   txt = re.sub(r"\b(targetSdk(?:Version)?)\s+[^\s=\(\r\n]+", r"\1 36", txt)
-                  p.write_text(txt)
+                  p.write_text(txt, encoding="utf-8")
                   print("=== " + name + " ===")
                   for line in txt.splitlines():
                       if "Sdk" in line or "sdk" in line:
@@ -36,21 +36,21 @@ jobs:
 
           root_kts = pathlib.Path("android/build.gradle.kts")
           if root_kts.exists():
-              rtxt = root_kts.read_text()
-              hook = """
-subprojects {
-    afterEvaluate {
-        extensions.findByName("android")?.let { ext ->
-            val setCompile = ext.javaClass.methods.firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 }
-            setCompile?.invoke(ext, 36)
-        }
-    }
-}
-"""
+              rtxt = root_kts.read_text(encoding="utf-8")
+              hook = (
+                  '\nsubprojects {\n'
+                  '    afterEvaluate {\n'
+                  '        extensions.findByName("android")?.let { ext ->\n'
+                  '            val m = ext.javaClass.methods.firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 }\n'
+                  '            m?.invoke(ext, 36)\n'
+                  '        }\n'
+                  '    }\n'
+                  '}\n'
+              )
               if "setCompileSdk" not in rtxt:
-                  root_kts.write_text(rtxt + "\n" + hook)
+                  root_kts.write_text(rtxt + hook, encoding="utf-8")
                   print("Appended subprojects setCompileSdk(36) to android/build.gradle.kts")
-          '
+          EOF
       - run: flutter pub get
       - run: |
           for i in 1 2 3; do
