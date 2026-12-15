@@ -10,42 +10,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
+
       - run: flutter create --platforms=android .
+
       - run: |
           python3 - << 'EOF'
           import pathlib, re
 
-          for name in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
-              p = pathlib.Path(name)
-              if p.exists():
-                  lines = p.read_text(encoding="utf-8").splitlines()
-                  out = []
-                  for line in lines:
-                      if "compileSdk" in line:
-                          if "=" in line:
-                              line = re.sub(r"=.*$", "= 36", line)
-                          elif "(" in line:
-                              line = re.sub(r"\(.*\)", "(36)", line)
-                          else:
-                              line = re.sub(r"(compileSdk(?:Version)?)\s+.*$", r"\1 36", line)
-                      elif "targetSdk" in line:
-                          if "=" in line:
-                              line = re.sub(r"=.*$", "= 36", line)
-                          elif "(" in line:
-                              line = re.sub(r"\(.*\)", "(36)", line)
-                          else:
-                              line = re.sub(r"(targetSdk(?:Version)?)\s+.*$", r"\1 36", line)
-                      out.append(line)
-                  p.write_text("\n".join(out) + "\n", encoding="utf-8")
-                  print("=== " + name + " ===")
-                  for l in out:
-                      if "Sdk" in l or "sdk" in l:
-                          print(l)
+          files = ["android/app/build.gradle.kts", "android/app/build.gradle"]
+          for file_path in files:
+              p = pathlib.Path(file_path)
+              if not p.exists():
+                  continue
+              is_kts = file_path.endswith(".kts")
+              lines = p.read_text(encoding="utf-8").splitlines()
+              out_lines = []
+              for line in lines:
+                  if re.search(r"\bcompileSdk(?:Version)?\b", line):
+                      indent = re.match(r"^\s*", line).group(0)
+                      key = re.search(r"\b(compileSdk(?:Version)?)\b", line).group(1)
+                      line = f"{indent}{key} = 36" if is_kts else f"{indent}{key} 36"
+                  elif re.search(r"\btargetSdk(?:Version)?\b", line):
+                      indent = re.match(r"^\s*", line).group(0)
+                      key = re.search(r"\b(targetSdk(?:Version)?)\b", line).group(1)
+                      line = f"{indent}{key} = 36" if is_kts else f"{indent}{key} 36"
+                  out_lines.append(line)
+              p.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+              print(f"=== Updated {file_path} ===")
+              for idx, l in enumerate(out_lines, 1):
+                  if "sdk" in l.lower():
+                      print(f"  L{idx}: {l}")
           EOF
+
       - run: flutter pub get
+
       - run: |
           for i in 1 2 3; do
             echo "Build attempt $i..."
@@ -55,6 +57,7 @@ jobs:
             sleep 10
           done
           exit 1
+
       - uses: actions/upload-artifact@v4
         with:
           name: wifi-voucher-release-apk
