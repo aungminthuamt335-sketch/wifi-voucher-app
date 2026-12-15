@@ -29,27 +29,6 @@ jobs:
                   txt = re.sub(r"\b(targetSdk(?:Version)?)\s*\(\s*[^)\r\n]+\s*\)", r"\1(36)", txt)
                   txt = re.sub(r"\b(targetSdk(?:Version)?)\s+[^\s=\(\r\n]+", r"\1 36", txt)
                   p.write_text(txt, encoding="utf-8")
-                  print("=== " + name + " ===")
-                  for line in txt.splitlines():
-                      if "Sdk" in line or "sdk" in line:
-                          print(line)
-
-          root_kts = pathlib.Path("android/build.gradle.kts")
-          if root_kts.exists():
-              rtxt = root_kts.read_text(encoding="utf-8")
-              hook = (
-                  '\ngradle.projectsEvaluated {\n'
-                  '    subprojects {\n'
-                  '        extensions.findByName("android")?.let { ext ->\n'
-                  '            val m = ext.javaClass.methods.firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 }\n'
-                  '            m?.invoke(ext, 36)\n'
-                  '        }\n'
-                  '    }\n'
-                  '}\n'
-              )
-              if "projectsEvaluated" not in rtxt:
-                  root_kts.write_text(rtxt + hook, encoding="utf-8")
-                  print("Appended projectsEvaluated setCompileSdk(36) to android/build.gradle.kts")
           EOF
       - run: flutter pub get
       - run: |
