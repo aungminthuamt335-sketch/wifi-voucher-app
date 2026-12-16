@@ -43,6 +43,18 @@ jobs:
               for i, l in enumerate(out, 1):
                   if "sdk" in l.lower():
                       print(f"L{i}: {l}")
+
+          manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
+          if manifest.exists():
+              text = manifest.read_text(encoding="utf-8")
+              if "android:usesCleartextTraffic" not in text:
+                  text = text.replace(
+                      "<application",
+                      '<application\n        android:usesCleartextTraffic="true"',
+                      1,
+                  )
+                  manifest.write_text(text, encoding="utf-8")
+                  print("Updated AndroidManifest.xml with usesCleartextTraffic=true")
           EOF
 
       - run: flutter pub get
