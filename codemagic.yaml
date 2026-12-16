@@ -13,6 +13,16 @@ workflows:
           python3 - << 'EOF'
           import pathlib, re
 
+          props_path = pathlib.Path("android/gradle.properties")
+          if props_path.exists():
+              ptext = props_path.read_text(encoding="utf-8")
+              for k, v in [("android.compileSdk", "37"), ("android.targetSdk", "37")]:
+                  if re.search(rf"^{re.escape(k)}\s*=", ptext, re.M):
+                      ptext = re.sub(rf"^{re.escape(k)}\s*=.*$", f"{k}={v}", ptext, flags=re.M)
+                  else:
+                      ptext += f"\n{k}={v}\n"
+              props_path.write_text(ptext, encoding="utf-8")
+
           for path_str in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               p = pathlib.Path(path_str)
               if not p.exists():
