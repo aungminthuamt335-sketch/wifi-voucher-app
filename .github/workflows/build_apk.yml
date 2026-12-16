@@ -26,28 +26,37 @@ jobs:
               if not p.exists():
                   continue
               is_kts = path_str.endswith(".kts")
-              text = p.read_text(encoding="utf-8")
-
-              if is_kts:
-                  text = re.sub(r"compileSdk\s*=\s*[^\r\n]+", "compileSdk = 37", text)
-                  text = re.sub(r"targetSdk\s*=\s*[^\r\n]+", "targetSdk = 37", text)
-                  text = re.sub(r"isMinifyEnabled\s*=\s*[^\r\n]+", "isMinifyEnabled = false", text)
-                  text = re.sub(r"isShrinkResources\s*=\s*[^\r\n]+", "isShrinkResources = false", text)
-                  if "proguard-rules.pro" not in text:
-                      text = re.sub(
-                          r"(release\s*\{)",
-                          r'\1\n            isMinifyEnabled = false\n            proguardFiles(\n                getDefaultProguardFile("proguard-android-optimize.txt"),\n                "proguard-rules.pro"\n            )',
-                          text,
-                          count=1,
-                      )
-              else:
-                  text = re.sub(r"(compileSdk|compileSdkVersion)\s+[^\r\n]+", r"\1 37", text)
-                  text = re.sub(r"(targetSdk|targetSdkVersion)\s+[^\r\n]+", r"\1 37", text)
-                  text = re.sub(r"minifyEnabled\s+[^\r\n]+", "minifyEnabled false", text)
-                  text = re.sub(r"shrinkResources\s+[^\r\n]+", "shrinkResources false", text)
-
-              p.write_text(text, encoding="utf-8")
-              print(f"=== Updated {path_str} ===")
+              lines = p.read_text(encoding="utf-8").splitlines()
+              out = []
+              for line in lines:
+                  if re.search(r"\b(isShrinkResources|shrinkResources)\b", line):
+                      continue
+                  if is_kts:
+                      if re.search(r"\b(compileSdk|compileSdkVersion)\b", line):
+                          indent = re.match(r"^\s*", line).group(0)
+                          key = re.search(r"\b(compileSdk|compileSdkVersion)\b", line).group(1)
+                          line = f"{indent}{key} = 37"
+                      elif re.search(r"\b(targetSdk|targetSdkVersion)\b", line):
+                          indent = re.match(r"^\s*", line).group(0)
+                          key = re.search(r"\b(targetSdk|targetSdkVersion)\b", line).group(1)
+                          line = f"{indent}{key} = 37"
+                      elif re.search(r"\bisMinifyEnabled\b", line):
+                          indent = re.match(r"^\s*", line).group(0)
+                          line = f"{indent}isMinifyEnabled = false"
+                  else:
+                      if re.search(r"\b(compileSdk|compileSdkVersion)\b", line):
+                          indent = re.match(r"^\s*", line).group(0)
+                          key = re.search(r"\b(compileSdk|compileSdkVersion)\b", line).group(1)
+                          line = f"{indent}{key} 37"
+                      elif re.search(r"\b(targetSdk|targetSdkVersion)\b", line):
+                          indent = re.match(r"^\s*", line).group(0)
+                          key = re.search(r"\b(targetSdk|targetSdkVersion)\b", line).group(1)
+                          line = f"{indent}{key} 37"
+                      elif re.search(r"\bminifyEnabled\b", line):
+                          indent = re.match(r"^\s*", line).group(0)
+                          line = f"{indent}minifyEnabled false"
+                  out.append(line)
+              p.write_text("\n".join(out) + "\n", encoding="utf-8")
 
           pg = pathlib.Path("android/app/proguard-rules.pro")
           pg.write_text(
