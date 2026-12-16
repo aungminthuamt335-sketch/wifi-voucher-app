@@ -8,20 +8,22 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const VoucherScreenshotApp());
+  runApp(const VoucherLedgerApp());
 }
 
-class VoucherScreenshotApp extends StatelessWidget {
-  const VoucherScreenshotApp({super.key});
+class VoucherLedgerApp extends StatelessWidget {
+  const VoucherLedgerApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Voucher Screenshot Ledger',
+      title: 'Voucher Ledger',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
@@ -92,6 +94,18 @@ String _formatMb(double mb) {
     return '${(mb / 1024).toStringAsFixed(2)} GB';
   }
   return '${mb.toStringAsFixed(0)} MB';
+}
+
+String _normalizeUrl(String raw) {
+  var u = raw.trim();
+  if (u.isEmpty) return 'http://192.168.110.1';
+  if (!u.startsWith('http://') && !u.startsWith('https://')) {
+    u = 'http://$u';
+  }
+  while (u.endsWith('/')) {
+    u = u.substring(0, u.length - 1);
+  }
+  return u;
 }
 
 class LedgerDatabase {
@@ -244,6 +258,71 @@ class LedgerDatabase {
   }
 }
 
+class GatewayWebViewPage extends StatefulWidget {
+  final String gatewayUrl;
+
+  const GatewayWebViewPage({
+    super.key,
+    required this.gatewayUrl,
+  });
+
+  @override
+  State<GatewayWebViewPage> createState() => _GatewayWebViewPageState();
+}
+
+class _GatewayWebViewPageState extends State<GatewayWebViewPage> {
+  late final WebViewController _controller;
+  int _progress = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final targetUrl = _normalizeUrl(widget.gatewayUrl);
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (p) {
+            if (mounted) setState(() => _progress = p);
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(targetUrl));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_normalizeUrl(widget.gatewayUrl)),
+        actions: [
+          IconButton(
+            tooltip: 'Back',
+            onPressed: () async {
+              if (await _controller.canGoBack()) {
+                await _controller.goBack();
+              }
+            },
+            icon: const Icon(Icons.arrow_back_ios_new),
+          ),
+          IconButton(
+            tooltip: 'Reload',
+            onPressed: () => _controller.reload(),
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+        bottom: _progress < 100
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(3),
+                child: LinearProgressIndicator(value: _progress / 100),
+              )
+            : null,
+      ),
+      body: WebViewWidget(controller: _controller),
+    );
+  }
+}
+
 class LedgerHomePage extends StatefulWidget {
   const LedgerHomePage({super.key});
 
@@ -255,6 +334,7 @@ class _LedgerHomePageState extends State<LedgerHomePage> {
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _searchCtrl = TextEditingController();
   String _selectedFilter = 'All';
+  String _gatewayUrl = 'http://192.168.110.1';
   List<VoucherRecord> _items = [];
   bool _loading = true;
   bool _scanning = false;
@@ -262,13 +342,22 @@ class _LedgerHomePageState extends State<LedgerHomePage> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    _initAll();
   }
 
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _initAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedUrl = prefs.getString('gateway_url') ?? 'http://192.168.110.1';
+    if (mounted) {
+      setState(() => _gatewayUrl = _normalizeUrl(savedUrl));
+    }
+    await _refresh();
   }
 
   Future<void> _refresh() async {
@@ -289,6 +378,48 @@ class _LedgerHomePageState extends State<LedgerHomePage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  Future<void> _editGatewayUrlDialog() async {
+    final ctrl = TextEditingController(text: _gatewayUrl);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gateway URL'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            labelText: 'e.g. http://192.168.110.1 or remote URL',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      final normalized = _normalizeUrl(ctrl.text);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('gateway_url', normalized);
+      if (mounted) setState(() => _gatewayUrl = normalized);
+      _snack('Gateway URL saved: $normalized');
+    }
+  }
+
+  void _openGatewayPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => GatewayWebViewPage(gatewayUrl: _gatewayUrl),
+      ),
+    );
+  }
+
   double _parseQuotaMbFromPackage(String pkg) {
     final gbMatch = RegExp(r'(\d+(?:\.\d+)?)\s*GB', caseSensitive: false)
         .firstMatch(pkg);
@@ -300,7 +431,7 @@ class _LedgerHomePageState extends State<LedgerHomePage> {
     if (mbMatch != null) {
       return double.tryParse(mbMatch.group(1)!) ?? 0;
     }
-    return 2048; // Default 2GB if unspecified
+    return 2048;
   }
 
   Future<void> _scanScreenshot() async {
@@ -636,8 +767,18 @@ class _LedgerHomePageState extends State<LedgerHomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Voucher Screenshot Ledger'),
+        title: const Text('Voucher Ledger'),
         actions: [
+          IconButton(
+            tooltip: 'Open Gateway',
+            onPressed: _openGatewayPage,
+            icon: const Icon(Icons.router),
+          ),
+          IconButton(
+            tooltip: 'Gateway URL',
+            onPressed: _editGatewayUrlDialog,
+            icon: const Icon(Icons.link),
+          ),
           IconButton(
             tooltip: 'Pick Screenshot (OCR)',
             onPressed: _scanning ? null : _scanScreenshot,
@@ -707,12 +848,18 @@ class _LedgerHomePageState extends State<LedgerHomePage> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Sold Total: ${soldAmount.toStringAsFixed(0)} Ks',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Sold Total: ${soldAmount.toStringAsFixed(0)} Ks',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  _gatewayUrl.replaceFirst('http://', '').replaceFirst('https://', ''),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
             ),
           ),
           SizedBox(
