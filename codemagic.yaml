@@ -66,14 +66,19 @@ workflows:
               if gp.exists():
                   gtext = gp.read_text(encoding="utf-8")
                   gtext = re.sub(r"\nsubprojects\s*\{[\s\S]*?\n\}\s*$", "", gtext)
+                  gtext = re.sub(r"\ngradle\.projectsLoaded\s*\{[\s\S]*?\n\}\s*$", "", gtext)
                   if root_gradle.endswith(".kts"):
                       gtext += """
-          gradle.projectsLoaded {
-              rootProject.allprojects {
-                  project.plugins.withId("com.android.library") {
-                      val ext = project.extensions.findByName("android")
-                      if (ext != null) {
-                          ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType).invoke(ext, 36)
+          subprojects {
+              plugins.withId("com.android.library") {
+                  val ext = extensions.findByName("android")
+                  if (ext != null) {
+                      try {
+                          ext.javaClass.getMethod("compileSdk", Int::class.javaPrimitiveType).invoke(ext, 36)
+                      } catch (_: Exception) {
+                          try {
+                              ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType).invoke(ext, 36)
+                          } catch (_: Exception) {}
                       }
                   }
               }
@@ -81,12 +86,13 @@ workflows:
           """
                   else:
                       gtext += """
-          gradle.projectsLoaded {
-              rootProject.allprojects { sub ->
-                  sub.plugins.withId("com.android.library") {
-                      sub.android {
-                          compileSdkVersion 36
-                      }
+          subprojects {
+              plugins.withId("com.android.library") {
+                  ext ->
+                  if (ext.hasProperty("compileSdk")) {
+                      ext.compileSdk = 36
+                  } else if (ext.hasProperty("compileSdkVersion")) {
+                      ext.compileSdkVersion(36)
                   }
               }
           }
