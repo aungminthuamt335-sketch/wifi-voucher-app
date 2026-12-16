@@ -16,16 +16,6 @@ workflows:
           python3 - << 'EOF'
           import pathlib, re
 
-          local_props = pathlib.Path("android/local.properties")
-          if local_props.exists():
-              ltext = local_props.read_text(encoding="utf-8")
-              for k, v in [("flutter.compileSdkVersion", "36"), ("flutter.targetSdkVersion", "36")]:
-                  if re.search(rf"^{re.escape(k)}\s*=", ltext, re.M):
-                      ltext = re.sub(rf"^{re.escape(k)}\s*=.*$", f"{k}={v}", ltext, flags=re.M)
-                  else:
-                      ltext += f"\n{k}={v}\n"
-              local_props.write_text(ltext, encoding="utf-8")
-
           for path_str in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               p = pathlib.Path(path_str)
               if not p.exists():
@@ -75,33 +65,28 @@ workflows:
               gp = pathlib.Path(root_gradle)
               if gp.exists():
                   gtext = gp.read_text(encoding="utf-8")
-                  if "setCompileSdk" not in gtext and "compileSdkVersion 36" not in gtext:
-                      if root_gradle.endswith(".kts"):
-                          gtext += """
+                  gtext = re.sub(r"\nsubprojects\s*\{[\s\S]*?\n\}\s*$", "", gtext)
+                  if root_gradle.endswith(".kts"):
+                      gtext += """
           subprojects {
-              afterEvaluate {
-                  val ext = extensions.findByName("android")
-                  if (ext != null) {
-                      try {
-                          ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType).invoke(ext, 36)
-                      } catch (_: Exception) {}
+              plugins.withId("com.android.library") {
+                  extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+                      compileSdk = 36
                   }
               }
           }
           """
-                      else:
-                          gtext += """
+                  else:
+                      gtext += """
           subprojects {
-              afterEvaluate {
-                  if (project.hasProperty("android")) {
-                      android {
-                          compileSdkVersion 36
-                      }
+              plugins.withId("com.android.library") {
+                  android {
+                      compileSdkVersion 36
                   }
               }
           }
           """
-                      gp.write_text(gtext, encoding="utf-8")
+                  gp.write_text(gtext, encoding="utf-8")
 
           manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
@@ -119,3 +104,4 @@ workflows:
           flutter build apk --release
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk
+      
