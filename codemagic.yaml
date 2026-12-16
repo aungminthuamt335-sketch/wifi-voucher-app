@@ -8,7 +8,7 @@ workflows:
       - name: Create Android project if missing
         script: |
           flutter create --platforms=android .
-      - name: Set compileSdk and targetSdk to 36
+      - name: Configure Android SDK 36
         script: |
           python3 - << 'EOF'
           import pathlib, re
@@ -18,30 +18,44 @@ workflows:
               if not p.exists():
                   continue
               is_kts = path_str.endswith(".kts")
-              text = p.read_text(encoding="utf-8")
-              lines = text.splitlines()
-              out = []
-              for line in lines:
-                  m_comp = re.match(r"^(\s*)(compileSdk(?:Version)?)\b(.*)$", line)
-                  m_targ = re.match(r"^(\s*)(targetSdk(?:Version)?)\b(.*)$", line)
-                  if m_comp:
-                      indent, key, _ = m_comp.groups()
-                      line = f"{indent}{key} = 36" if is_kts else f"{indent}{key} 36"
-                  elif m_targ:
-                      indent, key, _ = m_targ.groups()
-                      line = f"{indent}{key} = 36" if is_kts else f"{indent}{key} 36"
-                  out.append(line)
-              p.write_text("\n".join(out) + "\n", encoding="utf-8")
-              print(f"=== {path_str} ===")
-              for idx, l in enumerate(out, 1):
-                  if "sdk" in l.lower():
-                      print(f"L{idx}: {l}")
+              eq = " = " if is_kts else " "
+              content = p.read_text(encoding="utf-8")
+
+              content = re.sub(
+                  r"(compileSdk(?:Version)?)\s*=?\s*[^\r\n;]+",
+                  rf"\g<1>{eq}36",
+                  content,
+              )
+              content = re.sub(
+                  r"(targetSdk(?:Version)?)\s*=?\s*[^\r\n;]+",
+                  rf"\g<1>{eq}36",
+                  content,
+              )
+              content = re.sub(
+                  r"(minSdk(?:Version)?)\s*=?\s*[^\r\n;]+",
+                  rf"\g<1>{eq}21",
+                  content,
+              )
+
+              if "compileSdk" not in content and "compileSdkVersion" not in content:
+                  content = re.sub(
+                      r"(android\s*\{)",
+                      rf"\1\n    compileSdk{eq}36",
+                      content,
+                      count=1,
+                  )
+
+              p.write_text(content, encoding="utf-8")
+              print(f"=== Updated {path_str} ===")
+              for i, line in enumerate(content.splitlines(), 1):
+                  if any(k in line.lower() for k in ["sdk", "ndk", "compile"]):
+                      print(f"L{i}: {line}")
           EOF
       - name: Get Flutter packages
         script: |
           flutter pub get
       - name: Build release APK
         script: |
-          flutter build apk --release
+          flutter build apk --release --no-tree-shake-icons
     artifacts:
       - build/**/outputs/**/*.apk
