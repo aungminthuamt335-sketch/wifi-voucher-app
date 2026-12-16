@@ -8,20 +8,23 @@ workflows:
       - name: Create Android platform files
         script: |
           flutter create --platforms=android .
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
       - name: Configure SDK, Cleartext HTTP, and ML Kit ProGuard rules
         script: |
           python3 - << 'EOF'
           import pathlib, re
 
-          props_path = pathlib.Path("android/gradle.properties")
-          if props_path.exists():
-              ptext = props_path.read_text(encoding="utf-8")
-              for k, v in [("android.compileSdk", "37"), ("android.targetSdk", "37")]:
-                  if re.search(rf"^{re.escape(k)}\s*=", ptext, re.M):
-                      ptext = re.sub(rf"^{re.escape(k)}\s*=.*$", f"{k}={v}", ptext, flags=re.M)
+          local_props = pathlib.Path("android/local.properties")
+          if local_props.exists():
+              ltext = local_props.read_text(encoding="utf-8")
+              for k, v in [("flutter.compileSdkVersion", "36"), ("flutter.targetSdkVersion", "36")]:
+                  if re.search(rf"^{re.escape(k)}\s*=", ltext, re.M):
+                      ltext = re.sub(rf"^{re.escape(k)}\s*=.*$", f"{k}={v}", ltext, flags=re.M)
                   else:
-                      ptext += f"\n{k}={v}\n"
-              props_path.write_text(ptext, encoding="utf-8")
+                      ltext += f"\n{k}={v}\n"
+              local_props.write_text(ltext, encoding="utf-8")
 
           for path_str in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               p = pathlib.Path(path_str)
@@ -37,11 +40,11 @@ workflows:
                       if re.search(r"\b(compileSdk|compileSdkVersion)\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           key = re.search(r"\b(compileSdk|compileSdkVersion)\b", line).group(1)
-                          line = f"{indent}{key} = 37"
+                          line = f"{indent}{key} = 36"
                       elif re.search(r"\b(targetSdk|targetSdkVersion)\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           key = re.search(r"\b(targetSdk|targetSdkVersion)\b", line).group(1)
-                          line = f"{indent}{key} = 37"
+                          line = f"{indent}{key} = 36"
                       elif re.search(r"\bisMinifyEnabled\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           line = f"{indent}isMinifyEnabled = false"
@@ -49,11 +52,11 @@ workflows:
                       if re.search(r"\b(compileSdk|compileSdkVersion)\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           key = re.search(r"\b(compileSdk|compileSdkVersion)\b", line).group(1)
-                          line = f"{indent}{key} 37"
+                          line = f"{indent}{key} 36"
                       elif re.search(r"\b(targetSdk|targetSdkVersion)\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           key = re.search(r"\b(targetSdk|targetSdkVersion)\b", line).group(1)
-                          line = f"{indent}{key} 37"
+                          line = f"{indent}{key} 36"
                       elif re.search(r"\bminifyEnabled\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           line = f"{indent}minifyEnabled false"
@@ -72,18 +75,16 @@ workflows:
               gp = pathlib.Path(root_gradle)
               if gp.exists():
                   gtext = gp.read_text(encoding="utf-8")
-                  if "subprojects" not in gtext:
+                  if "setCompileSdk" not in gtext and "compileSdkVersion 36" not in gtext:
                       if root_gradle.endswith(".kts"):
                           gtext += """
           subprojects {
-              plugins.withId("com.android.library") {
-                  extensions.configure<com.android.build.api.dsl.LibraryExtension> {
-                      compileSdk = 37
-                  }
-              }
-              plugins.withId("com.android.application") {
-                  extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
-                      compileSdk = 37
+              afterEvaluate {
+                  val ext = extensions.findByName("android")
+                  if (ext != null) {
+                      try {
+                          ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType).invoke(ext, 36)
+                      } catch (_: Exception) {}
                   }
               }
           }
@@ -94,7 +95,7 @@ workflows:
               afterEvaluate {
                   if (project.hasProperty("android")) {
                       android {
-                          compileSdkVersion 37
+                          compileSdkVersion 36
                       }
                   }
               }
@@ -113,9 +114,6 @@ workflows:
                   )
                   manifest.write_text(mtext, encoding="utf-8")
           EOF
-      - name: Get Flutter packages
-        script: |
-          flutter pub get
       - name: Build release APK
         script: |
           flutter build apk --release
