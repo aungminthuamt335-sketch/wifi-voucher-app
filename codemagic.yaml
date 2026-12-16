@@ -5,17 +5,17 @@ workflows:
     environment:
       flutter: stable
     scripts:
-      - name: Create Android platform files
+      - name: Prepare Android project and build APK
         script: |
+          set -e
+          rm -rf android
           flutter create --platforms=android .
-      - name: Get Flutter packages
-        script: |
           flutter pub get
-      - name: Configure SDK, Cleartext HTTP, and ML Kit ProGuard rules
-        script: |
+
           python3 - << 'EOF'
           import pathlib, re
 
+          # 1. Update app/build.gradle(.kts)
           for path_str in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               p = pathlib.Path(path_str)
               if not p.exists():
@@ -30,11 +30,11 @@ workflows:
                       if re.search(r"\b(compileSdk|compileSdkVersion)\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           key = re.search(r"\b(compileSdk|compileSdkVersion)\b", line).group(1)
-                          line = f"{indent}{key} = 36"
+                          line = f"{indent}{key} = 37"
                       elif re.search(r"\b(targetSdk|targetSdkVersion)\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           key = re.search(r"\b(targetSdk|targetSdkVersion)\b", line).group(1)
-                          line = f"{indent}{key} = 36"
+                          line = f"{indent}{key} = 37"
                       elif re.search(r"\bisMinifyEnabled\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           line = f"{indent}isMinifyEnabled = false"
@@ -42,17 +42,54 @@ workflows:
                       if re.search(r"\b(compileSdk|compileSdkVersion)\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           key = re.search(r"\b(compileSdk|compileSdkVersion)\b", line).group(1)
-                          line = f"{indent}{key} 36"
+                          line = f"{indent}{key} 37"
                       elif re.search(r"\b(targetSdk|targetSdkVersion)\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           key = re.search(r"\b(targetSdk|targetSdkVersion)\b", line).group(1)
-                          line = f"{indent}{key} 36"
+                          line = f"{indent}{key} 37"
                       elif re.search(r"\bminifyEnabled\b", line):
                           indent = re.match(r"^\s*", line).group(0)
                           line = f"{indent}minifyEnabled false"
                   out.append(line)
               p.write_text("\n".join(out) + "\n", encoding="utf-8")
 
+          # 2. Force compileSdk = 37 on all subprojects from settings.gradle(.kts)
+          for settings_str in ["android/settings.gradle.kts", "android/settings.gradle"]:
+              sp = pathlib.Path(settings_str)
+              if not sp.exists():
+                  continue
+              stext = sp.read_text(encoding="utf-8")
+              if "37" not in stext or "compileSdk" not in stext:
+                  if settings_str.endswith(".kts"):
+                      stext += """
+          gradle.beforeProject {
+              extra.set("compileSdkVersion", 37)
+              extra.set("targetSdkVersion", 37)
+          }
+          """
+                  else:
+                      stext += """
+          gradle.beforeProject {
+              ext.compileSdkVersion = 37
+              ext.targetSdkVersion = 37
+          }
+          """
+                  sp.write_text(stext, encoding="utf-8")
+
+          # 3. Also update plugin build.gradle files in pub cache
+          for base in [pathlib.Path.home() / ".pub-cache", pathlib.Path("/root/.pub-cache")]:
+              if base.exists():
+                  for f in base.rglob("android/build.gradle*"):
+                      try:
+                          t = f.read_text(encoding="utf-8")
+                          t2 = re.sub(r"\bcompileSdkVersion\s+\d+", "compileSdkVersion 37", t)
+                          t2 = re.sub(r"\bcompileSdk\s*=\s*\d+", "compileSdk = 37", t2)
+                          if t2 != t:
+                              f.write_text(t2, encoding="utf-8")
+                      except Exception:
+                          pass
+
+          # 4. Add ProGuard rules for ML Kit
           pg = pathlib.Path("android/app/proguard-rules.pro")
           pg.write_text(
               "-dontwarn com.google.mlkit.**\n"
@@ -61,44 +98,7 @@ workflows:
               encoding="utf-8",
           )
 
-          for root_gradle in ["android/build.gradle.kts", "android/build.gradle"]:
-              gp = pathlib.Path(root_gradle)
-              if gp.exists():
-                  gtext = gp.read_text(encoding="utf-8")
-                  gtext = re.sub(r"\nsubprojects\s*\{[\s\S]*?\n\}\s*$", "", gtext)
-                  gtext = re.sub(r"\ngradle\.projectsLoaded\s*\{[\s\S]*?\n\}\s*$", "", gtext)
-                  if root_gradle.endswith(".kts"):
-                      gtext += """
-          subprojects {
-              plugins.withId("com.android.library") {
-                  val ext = extensions.findByName("android")
-                  if (ext != null) {
-                      try {
-                          ext.javaClass.getMethod("compileSdk", Int::class.javaPrimitiveType).invoke(ext, 36)
-                      } catch (_: Exception) {
-                          try {
-                              ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType).invoke(ext, 36)
-                          } catch (_: Exception) {}
-                      }
-                  }
-              }
-          }
-          """
-                  else:
-                      gtext += """
-          subprojects {
-              plugins.withId("com.android.library") {
-                  ext ->
-                  if (ext.hasProperty("compileSdk")) {
-                      ext.compileSdk = 36
-                  } else if (ext.hasProperty("compileSdkVersion")) {
-                      ext.compileSdkVersion(36)
-                  }
-              }
-          }
-          """
-                  gp.write_text(gtext, encoding="utf-8")
-
+          # 5. Allow HTTP cleartext traffic for local Gateway (e.g. http://192.168.110.1)
           manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
               mtext = manifest.read_text(encoding="utf-8")
@@ -110,8 +110,7 @@ workflows:
                   )
                   manifest.write_text(mtext, encoding="utf-8")
           EOF
-      - name: Build release APK
-        script: |
+
           flutter build apk --release
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk
