@@ -18,19 +18,24 @@ workflows:
               if not p.exists():
                   continue
               is_kts = path_str.endswith(".kts")
-              lines = p.read_text(encoding="utf-8").splitlines()
+              text = p.read_text(encoding="utf-8")
+              lines = text.splitlines()
               out = []
               for line in lines:
-                  if re.search(r"\b(compileSdk|compileSdkVersion)\b", line):
-                      indent = re.match(r"^\s*", line).group(0)
-                      key = re.search(r"\b(compileSdk|compileSdkVersion)\b", line).group(1)
+                  m_comp = re.match(r"^(\s*)(compileSdk(?:Version)?)\b(.*)$", line)
+                  m_targ = re.match(r"^(\s*)(targetSdk(?:Version)?)\b(.*)$", line)
+                  if m_comp:
+                      indent, key, _ = m_comp.groups()
                       line = f"{indent}{key} = 36" if is_kts else f"{indent}{key} 36"
-                  elif re.search(r"\b(targetSdk|targetSdkVersion)\b", line):
-                      indent = re.match(r"^\s*", line).group(0)
-                      key = re.search(r"\b(targetSdk|targetSdkVersion)\b", line).group(1)
+                  elif m_targ:
+                      indent, key, _ = m_targ.groups()
                       line = f"{indent}{key} = 36" if is_kts else f"{indent}{key} 36"
                   out.append(line)
               p.write_text("\n".join(out) + "\n", encoding="utf-8")
+              print(f"=== {path_str} ===")
+              for idx, l in enumerate(out, 1):
+                  if "sdk" in l.lower():
+                      print(f"L{idx}: {l}")
           EOF
       - name: Get Flutter packages
         script: |
