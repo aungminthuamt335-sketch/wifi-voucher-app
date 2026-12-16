@@ -37,12 +37,49 @@ jobs:
                       indent = re.match(r"^\s*", line).group(0)
                       key = re.search(r"\b(targetSdk|targetSdkVersion)\b", line).group(1)
                       line = f"{indent}{key} = 36" if is_kts else f"{indent}{key} 36"
+                  elif re.search(r"\b(isMinifyEnabled|minifyEnabled)\b", line):
+                      indent = re.match(r"^\s*", line).group(0)
+                      key = re.search(r"\b(isMinifyEnabled|minifyEnabled)\b", line).group(1)
+                      line = f"{indent}{key} = false" if is_kts else f"{indent}{key} false"
+                  elif re.search(r"\b(isShrinkResources|shrinkResources)\b", line):
+                      indent = re.match(r"^\s*", line).group(0)
+                      key = re.search(r"\b(isShrinkResources|shrinkResources)\b", line).group(1)
+                      line = f"{indent}{key} = false" if is_kts else f"{indent}{key} false"
                   out.append(line)
               p.write_text("\n".join(out) + "\n", encoding="utf-8")
-              print(f"=== {path_str} ===")
-              for i, l in enumerate(out, 1):
-                  if "sdk" in l.lower():
-                      print(f"L{i}: {l}")
+
+          for root_gradle in ["android/build.gradle.kts", "android/build.gradle"]:
+              gp = pathlib.Path(root_gradle)
+              if gp.exists():
+                  gtext = gp.read_text(encoding="utf-8")
+                  if "subprojects" not in gtext:
+                      if root_gradle.endswith(".kts"):
+                          gtext += """
+          subprojects {
+              afterEvaluate {
+                  val androidExt = extensions.findByName("android")
+                  if (androidExt != null) {
+                      try {
+                          val setCompileSdk = androidExt.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType)
+                          setCompileSdk.invoke(androidExt, 36)
+                      } catch (_: Exception) {}
+                  }
+              }
+          }
+          """
+                      else:
+                          gtext += """
+          subprojects {
+              afterEvaluate {
+                  if (project.hasProperty("android")) {
+                      android {
+                          compileSdkVersion 36
+                      }
+                  }
+              }
+          }
+          """
+                      gp.write_text(gtext, encoding="utf-8")
 
           manifest = pathlib.Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
