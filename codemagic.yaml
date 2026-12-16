@@ -11,7 +11,8 @@ workflows:
       - name: Configure SDK 36 for app and plugins
         script: |
           python3 - << 'EOF'
-          import pathlib, re
+          import pathlib
+          import re
 
           for path_str in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
               p = pathlib.Path(path_str)
@@ -30,19 +31,19 @@ workflows:
               if not gp.exists():
                   continue
               gtext = gp.read_text(encoding="utf-8")
-              hook = """
-subprojects {
-    afterEvaluate { project ->
-        if (project.hasProperty("android")) {
-            project.android {
-                compileSdk = 36
-            }
-        }
-    }
-}
-"""
+              hook = (
+                  "\nsubprojects {\n"
+                  "    afterEvaluate { project ->\n"
+                  "        if (project.hasProperty(\"android\")) {\n"
+                  "            project.android {\n"
+                  "                compileSdk = 36\n"
+                  "            }\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
               if "project.hasProperty(\"android\")" not in gtext:
-                  gp.write_text(gtext + "\n" + hook, encoding="utf-8")
+                  gp.write_text(gtext + hook, encoding="utf-8")
           EOF
       - name: Get Flutter packages
         script: |
