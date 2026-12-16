@@ -68,20 +68,25 @@ workflows:
                   gtext = re.sub(r"\nsubprojects\s*\{[\s\S]*?\n\}\s*$", "", gtext)
                   if root_gradle.endswith(".kts"):
                       gtext += """
-          subprojects {
-              plugins.withId("com.android.library") {
-                  extensions.configure<com.android.build.api.dsl.LibraryExtension> {
-                      compileSdk = 36
+          gradle.projectsLoaded {
+              rootProject.allprojects {
+                  project.plugins.withId("com.android.library") {
+                      val ext = project.extensions.findByName("android")
+                      if (ext != null) {
+                          ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType).invoke(ext, 36)
+                      }
                   }
               }
           }
           """
                   else:
                       gtext += """
-          subprojects {
-              plugins.withId("com.android.library") {
-                  android {
-                      compileSdkVersion 36
+          gradle.projectsLoaded {
+              rootProject.allprojects { sub ->
+                  sub.plugins.withId("com.android.library") {
+                      sub.android {
+                          compileSdkVersion 36
+                      }
                   }
               }
           }
@@ -104,4 +109,3 @@ workflows:
           flutter build apk --release
     artifacts:
       - build/app/outputs/flutter-apk/app-release.apk
-      
