@@ -26,12 +26,28 @@ workflows:
               content = re.sub(r"(minSdk(?:Version)?)\s*=?\s*[^\r\n;]+", rf"\g<1>{eq}21", content)
               p.write_text(content, encoding="utf-8")
 
-          for root_gradle in ["android/build.gradle.kts", "android/build.gradle"]:
-              gp = pathlib.Path(root_gradle)
-              if not gp.exists():
-                  continue
-              gtext = gp.read_text(encoding="utf-8")
-              hook = (
+          kts_path = pathlib.Path("android/build.gradle.kts")
+          if kts_path.exists():
+              kts_hook = (
+                  "\nsubprojects {\n"
+                  "    afterEvaluate {\n"
+                  "        val androidExt = extensions.findByName(\"android\")\n"
+                  "        if (androidExt != null) {\n"
+                  "            val setCompileSdk = androidExt.javaClass.methods.firstOrNull {\n"
+                  "                it.name == \"setCompileSdk\" && it.parameterCount == 1\n"
+                  "            }\n"
+                  "            setCompileSdk?.invoke(androidExt, 36)\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n"
+              )
+              kts_text = kts_path.read_text(encoding="utf-8")
+              if "androidExt" not in kts_text:
+                  kts_path.write_text(kts_text + kts_hook, encoding="utf-8")
+
+          groovy_path = pathlib.Path("android/build.gradle")
+          if groovy_path.exists():
+              groovy_hook = (
                   "\nsubprojects {\n"
                   "    afterEvaluate { project ->\n"
                   "        if (project.hasProperty(\"android\")) {\n"
@@ -42,8 +58,9 @@ workflows:
                   "    }\n"
                   "}\n"
               )
-              if "project.hasProperty(\"android\")" not in gtext:
-                  gp.write_text(gtext + hook, encoding="utf-8")
+              groovy_text = groovy_path.read_text(encoding="utf-8")
+              if "project.hasProperty(\"android\")" not in groovy_text:
+                  groovy_path.write_text(groovy_text + groovy_hook, encoding="utf-8")
           EOF
       - name: Get Flutter packages
         script: |
