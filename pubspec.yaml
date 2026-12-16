@@ -1,3 +1,11 @@
+name: wifi_voucher_app
+description: WiFi Voucher Screenshot Ledger and Gateway Manager
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
 dependencies:
   flutter:
     sdk: flutter
@@ -6,6 +14,15 @@ dependencies:
   path_provider: ^2.1.4
   file_picker: ^8.1.4
   share_plus: ^10.1.2
+  shared_preferences: ^2.3.3
   image_picker: ^1.1.2
   google_mlkit_text_recognition: ^0.13.1
   webview_flutter: ^4.10.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
